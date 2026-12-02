@@ -103,8 +103,10 @@ def compose_comparison(
         if isinstance(processed, Image.Image)
         else array_to_image(processed)
     )
-    if right.size != left.size:
-        right = right.resize(left.size)
+    if right.height != left.height:
+        # Mantém a proporção da entrada processada: só iguala as alturas.
+        width_scaled = max(1, round(right.width * left.height / right.height))
+        right = right.resize((width_scaled, left.height), Image.Resampling.BILINEAR)
     width = left.width + right.width
     canvas = Image.new("RGB", (width, left.height + 32), (20, 20, 20))
     canvas.paste(left, (0, 32))

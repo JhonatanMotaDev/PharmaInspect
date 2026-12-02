@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +23,13 @@ from pharma_inspect.evaluation import (
     performance_to_lines,
 )
 from pharma_inspect.pipeline import load_config
-from pharma_inspect.vlm import build_client
-from pharma_inspect.vlm.prompts import build_prompt, system_prompt
+from pharma_inspect.vlm import build_client, build_prompt, resolve_report, review_key
 from pharma_inspect.visualization import compose_comparison, overlay_activation
 from pharma_inspect.yolo.explain import activation_map
 from pharma_inspect.yolo.inference import letterbox_preview, predict_batch
 from pharma_inspect.yolo.model import load_classifier, resolve_path
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 
 def read_images(uploads: list[Any], max_frames: int) -> tuple[list[Image.Image], list[str]]:
@@ -46,8 +48,56 @@ def read_images(uploads: list[Any], max_frames: int) -> tuple[list[Image.Image],
         try:
             images.append(Image.open(upload).convert("RGB"))
         except Exception as exc:
-            errors.append(f"Arquivo inválido {upload.name}: {exc}")
+            errors.append(f"Arquivo inválido {getattr(upload, 'name', upload)}: {exc}")
     return images[:max_frames], errors
+
+
+def list_demo_sequences(samples_dir: Path) -> dict[str, list[Path]]:
+    """Lista as sequências de demonstração versionadas no repositório.
+
+    Args:
+        samples_dir (Path): Pasta com uma subpasta de frames por sequência.
+
+    Returns:
+        dict[str, list[Path]]: Nome da sequência e seus frames ordenados.
+    """
+    if not samples_dir.is_dir():
+        return {}
+    sequences = {}
+    for folder in sorted(path for path in samples_dir.iterdir() if path.is_dir()):
+        frames = sorted(
+            path for path in folder.iterdir() if path.suffix.lower() in IMAGE_SUFFIXES
+        )
+        if frames:
+            sequences[folder.name] = frames
+    return sequences
+
+
+def select_input(config: dict[str, Any]) -> list[Any]:
+    """Permite escolher uma sequência de demonstração ou enviar arquivos.
+
+    Args:
+        config (dict[str, Any]): Configuração carregada do YAML.
+
+    Returns:
+        list[Any]: Caminhos de demonstração ou arquivos enviados pelo Streamlit.
+    """
+    samples_dir = resolve_path(config.get("app", {}).get("samples_dir", "data_samples"), ROOT)
+    demos = list_demo_sequences(samples_dir)
+    source = st.radio(
+        "Fonte das imagens",
+        ["Amostra de demonstração", "Enviar arquivos"] if demos else ["Enviar arquivos"],
+        horizontal=True,
+    )
+    if source == "Amostra de demonstração":
+        name = st.selectbox("Sequência de demonstração (ResiDual, split de teste)", list(demos))
+        st.caption(f"{len(demos[name])} frames em {samples_dir.name}/{name}")
+        return demos[name]
+    return st.file_uploader(
+        "Selecione uma imagem ou várias imagens da mesma sequência",
+        type=[suffix.lstrip(".") for suffix in sorted(IMAGE_SUFFIXES)],
+        accept_multiple_files=True,
+    ) or []
 
 
 def render_controls(config: dict[str, Any]) -> tuple[float, str, int, bool, str]:
@@ -285,6 +335,8 @@ def render_prediction(result: dict[str, Any], show_activation: bool) -> None:
         else:
             columns[2].warning(result.get("activation_error") or "Ativação indisponível")
         columns[2].caption(
+            "Escala de cor (jet): azul = ativação baixa, verde/amarelo = média, "
+            "vermelho = ativação alta, com opacidade de 45% sobre a imagem original. "
             "Visualização associada: não é anotação de partícula nem prova causal."
         )
 
@@ -313,6 +365,9 @@ def render_test_report(config: dict[str, Any]) -> None:
     frame_metrics = report.get("frame_metrics", {})
     performance = report.get("performance", {})
     with st.expander("Métricas do conjunto de teste"):
+        warning = config.get("evaluation", {}).get("report_warning")
+        if warning:
+            st.warning(warning)
         st.metric("Acurácia por sequência", f"{metrics.get('accuracy', 0.0):.4f}")
         st.metric(
             "Recall Contaminated", f"{metrics.get('positive_recall', 0.0):.4f}"
@@ -336,33 +391,120 @@ def render_test_report(config: dict[str, Any]) -> None:
         st.json(metrics)
 
 
-def render_vlm(config: dict[str, Any], image: Image.Image, result: dict[str, Any]) -> None:
-    """Exibe a interpretação opcional do VLM sem alterar a decisão.
+def render_vlm(
+    config: dict[str, Any],
+    image: Image.Image,
+    result: dict[str, Any],
+    summary: dict[str, float | int],
+) -> None:
+    """Exibe o relatório de revisão: resultado YOLO e análise VLM auxiliar.
 
     Args:
         config (dict[str, Any]): Configuração carregada do YAML.
-        image (Image.Image): Imagem original.
-        result (dict[str, Any]): Resultado da inferência YOLO.
+        image (Image.Image): Frame original enviado ao VLM (o primeiro).
+        result (dict[str, Any]): Resultado da inferência YOLO, apenas lido.
+        summary (dict[str, float | int]): Estatísticas dos frames.
 
     Returns:
-        None: O painel é exibido quando o VLM estiver configurado.
+        None: A API só é chamada após o clique no botão.
     """
-    settings = config.get("vlm") or {}
-    if not settings.get("enabled", False):
-        st.caption("VLM desativado: espaço reservado para integração futura via API.")
+    settings = dict(config.get("vlm") or {})
+    st.sidebar.divider()
+    st.sidebar.subheader("VLM auxiliar")
+    enabled = st.sidebar.toggle(
+        "Habilitar relatório com VLM",
+        value=bool(settings.get("enabled", False)),
+        help="Envia o primeiro frame ao OpenRouter somente após o clique no botão.",
+    )
+    if not enabled:
+        st.caption(
+            "VLM desativado: ative **Habilitar relatório com VLM** na barra lateral "
+            "(exige a variável de ambiente com a chave do OpenRouter)."
+        )
         return
-    try:
-        client = build_client(config)
-        if client is None:
-            return
-        description = client.describe(image, result)
-    except Exception as exc:
-        st.error(f"Falha na análise semântica (a decisão YOLO permanece válida): {exc}")
+    settings["enabled"] = True
+    settings["share_yolo_result"] = st.sidebar.toggle(
+        "Enviar resultado do YOLO como hipótese",
+        value=bool(settings.get("share_yolo_result", False)),
+        help="Desligado, o VLM descreve a imagem sem conhecer a decisão do YOLO.",
+    )
+    config = {**config, "vlm": settings}
+
+    model = str(settings.get("model") or "")
+    st.divider()
+    st.header("Relatório de revisão")
+
+    st.subheader("A. Resultado do classificador YOLO (decisão oficial)")
+    st.dataframe(
+        {
+            "Campo": [
+                "Classe prevista",
+                "Escore Contaminated",
+                "Escore Clean",
+                "Limiar",
+                "Agregação",
+                "Frames analisados",
+                "Frames classificados Contaminated",
+                "Desvio do escore Contaminated",
+            ],
+            "Valor": [
+                result["decision"]["label"],
+                f"{result['final_scores'][1]:.4f}",
+                f"{result['final_scores'][0]:.4f}",
+                f"{result['decision']['threshold']:.2f}",
+                result["strategy"],
+                str(result["frames"]),
+                f"{summary['frames_contaminated']}/{result['frames']}",
+                f"{summary['desvio']:.4f}",
+            ],
+        },
+        hide_index=True,
+        width="stretch",
+    )
+    share = bool(settings.get("share_yolo_result", False))
+    st.caption(
+        "Valores copiados do pipeline YOLO. "
+        + (
+            "O VLM os recebe como hipótese a verificar, mas não pode alterá-los."
+            if share
+            else "O VLM não os recebe nem os altera."
+        )
+    )
+
+    st.subheader("B. Análise visual auxiliar (VLM)")
+    key = review_key(image, model, build_prompt(result) if share else "")
+    requested = st.button("Gerar relatório de revisão com VLM")
+    waiting = (
+        st.spinner(f"Consultando {model} via OpenRouter...", show_time=True)
+        if requested
+        else nullcontext()
+    )
+    with waiting:
+        report = resolve_report(
+            st.session_state, key, requested, lambda: build_client(config), image, result
+        )
+
+    if report is None:
+        st.caption("Nenhuma chamada à API foi feita. Clique no botão para solicitar a análise.")
         return
-    with st.expander("Análise semântica (VLM, auxiliar)"):
-        st.json(description)
-        st.caption(f"System prompt: {system_prompt}")
-        st.caption(f"Prompt do resultado: {build_prompt(result)}")
+    if report["status"] == "error":
+        st.error(
+            f"Falha na análise auxiliar (a decisão YOLO permanece válida): {report['error']}"
+        )
+        return
+    width, height = report["image_size"]
+    st.info(
+        f"Fonte: {report['model']} via OpenRouter. A análise se restringe ao frame "
+        f"{report['frame_index']} de {report['frames_total']} ({width}×{height} px) "
+        "e não representa necessariamente toda a sequência. "
+        + (
+            "O resultado do YOLO foi enviado como hipótese a verificar (item 6). "
+            if report.get("yolo_context_shared")
+            else "O VLM não recebeu o resultado do YOLO. "
+        )
+        + "Texto gerado por modelo, sem valor de decisão: não substitui o YOLO nem a revisão humana."
+    )
+    st.markdown(report["text"])
 
 
 def main() -> None:
@@ -380,11 +522,7 @@ def main() -> None:
     )
 
     threshold, strategy, max_frames, show_activation, device = render_controls(config)
-    uploads = st.file_uploader(
-        "Selecione uma imagem ou várias imagens da mesma sequência",
-        type=["png", "jpg", "jpeg", "bmp", "tif", "tiff"],
-        accept_multiple_files=True,
-    )
+    uploads = select_input(config)
     if not uploads:
         st.info("Nenhuma imagem selecionada.")
         st.stop()
@@ -415,7 +553,7 @@ def main() -> None:
     render_prediction(result, show_activation)
     summary, rows = frame_statistics(result["frame_scores"], threshold)
     render_statistics(summary, rows, result["frame_scores"])
-    render_vlm(config, result["image"], result)
+    render_vlm(config, result["image"], result, summary)
     render_test_report(config)
 
 

@@ -1,0 +1,540 @@
+\documentclass[11pt,a4paper]{article}
+
+\renewenvironment{abstract}
+  {\par\noindent\textbf{\abstractname}\par\noindent\ignorespaces}
+  {\par}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\graphicspath{{../figures/}}
+\renewcommand{\arraystretch}{1.15}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  literate={á}{{\'a}}1 {ã}{{\~a}}1 {é}{{\'e}}1 {ê}{{\^e}}1 {í}{{\'i}}1
+           {ó}{{\'o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c{c}}}1 {à}{{\`a}}1
+}
+\renewcommand{\code}[1]{\path{#1}}
+\newcommand{\qq}[1]{``#1''}
+
+\begin{document}
+
+% CAPA PERSONALIZADA
+\begin{titlepage}
+% -----------------------------------------------------------------------------
+% CAPA
+% -----------------------------------------------------------------------------
+\begin{titlepage}
+    \centering
+
+    \vspace*{1.2cm}
+
+    % Mantenha o arquivo "Component 2.png" no mesmo diretorio deste .tex.
+    % A caixa alternativa permite compilar o material sem a imagem.
+
+    \IfFileExists{Component 2.png}{%
+        \includegraphics[
+            width=0.50\linewidth,
+            height=3.2cm,
+            keepaspectratio
+        ]{Component 2.png}%
+    }{%
+        \fbox{
+            \parbox[c][3.2cm][c]{0.50\linewidth}{
+                \centering
+                \textbf{Logo institucional}\\[0.2cm]
+                \small Arquivo esperado: \\ \code{Component 2.png}
+            }
+        }%
+    }
+
+    \vspace{2.0cm}
+
+    {\large Computação Gráfica\par}
+
+    \vspace{1.5cm}
+
+    {\LARGE\bfseries
+        PHARMAINSPECT: TRIAGEM VISUAL DE FRASCOS FARMACÊUTICOS UTILIZANDO YOLO11N-CLS E VISION LANGUAGE MODELS\par
+    }
+
+    \vspace{0.8cm}
+
+    \vspace{2.2cm}
+
+\begin{flushleft}
+    \begin{minipage}{0.95\textwidth}
+        \large
+        \raggedright
+        \textbf{Curso:} Engenharia de Computação - 6º período\\[0.35cm]
+        \textbf{Disciplina:} Computação Gráfica 2026/02\\[0.35cm]
+        \textbf{Autores:} Jhonatan Pereira Mota, Júlia Oliveira Mota, Gabriel Soares Fonseca e Luiz Gustavo Oliveira Santos\\[0.35cm]
+        \textbf{Professor:} Pedro Cândido
+    \end{minipage}
+\end{flushleft}
+
+    \vfill
+
+    {\large Montes Claros - MG\\[0.15cm]Dezembro de 2026\par}
+
+\end{titlepage}
+
+\pagenumbering{arabic}
+\end{titlepage}
+
+\pagenumbering{arabic}
+
+% Início do restante do relatório
+
+\begin{abstract}
+O PharmaInspect é um protótipo interativo para triagem visual de sequências de imagens de frascos farmacêuticos. A aplicação utiliza o classificador YOLO11n-cls para atribuir a cada frame uma das classes \textit{Clean} ou \textit{Contaminated}, reúne os escores individuais em uma decisão por sequência e apresenta os resultados em uma interface desenvolvida com Streamlit. Para apoiar a análise, também disponibiliza a comparação entre a imagem original e a entrada efetivamente processada pelo classificador, mapas de ativação e estatísticas por frame. Como recurso complementar, foi integrada a VLM NVIDIA Nemotron 3.5 Super VL, capaz de interpretar entradas visuais e produzir texto. Acionada sob demanda, ela gera um relatório em linguagem natural com observações sobre a imagem, possíveis irregularidades e limitações da análise, podendo considerar o resultado do YOLO como hipótese de referência. A VLM não substitui nem altera a classificação: sua função é organizar observações e pontos de atenção para subsidiar a revisão humana. O trabalho descreve a arquitetura, o pré-processamento, os métodos de análise, os resultados preliminares e as limitações que ainda precisam ser tratadas antes de qualquer aplicação fora do contexto acadêmico.
+\end{abstract}
+
+\vspace{0.4cm}
+
+\noindent\textbf{Palavras-chave:} inspeção visual; controle de qualidade; classificação de imagens; YOLO11; modelos de visão e linguagem; geração de relatórios.
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Problema, usuário e escopo}
+\label{sec:problema}
+
+A presença de partículas estranhas em produtos farmacêuticos líquidos é uma questão relevante de qualidade, pois contaminantes como fragmentos de vidro, plástico, borracha e areia podem comprometer a segurança do produto. A inspeção de frascos exige atenção a partículas que nem sempre permanecem visíveis em todos os instantes da captura. No conjunto ResiDual, por exemplo, cada amostra é representada por uma sequência de imagens obtidas enquanto o frasco gira, o que permite observar diferentes posições do líquido e do recipiente \cite{rosati2024}.
+
+\paragraph{Problema investigado.} Este projeto examina o uso de um classificador de imagens para realizar uma triagem binária de sequências de frascos: \textit{Clean}, quando não há indicação de impureza, ou \textit{Contaminated}, quando o modelo identifica sinais compatíveis com contaminação. A proposta considera a sequência completa, e não apenas uma imagem isolada, porque uma partícula pode aparecer em um frame e não estar visível nos demais.
+
+\paragraph{Usuário previsto.} A aplicação foi concebida para um avaliador de qualidade ou estudante que precise analisar uma sequência de imagens e consultar a classificação, os escores por frame e as representações visuais associadas. O objetivo é reunir essas informações em uma interface única, facilitando a conferência do resultado e a identificação de situações que mereçam revisão.
+
+\paragraph{Entrada e saída.}
+\begin{itemize}
+  \item \textbf{Entrada:} um ou mais frames (PNG, JPG, BMP ou TIFF) pertencentes à mesma sequência, enviados pela interface ou selecionados entre as amostras de demonstração versionadas em \code{data_samples/}.
+  \item \textbf{Saída:} classe atribuída à sequência (\textit{Clean}/\textit{Contaminated}), escore agregado, escores por frame, comparação entre a imagem original e a entrada do modelo, mapa de ativação opcional, métricas do conjunto de teste e, quando solicitado, relatório textual produzido pela VLM.
+\end{itemize}
+
+\paragraph{Limites do escopo.} O sistema não identifica o tipo de contaminante, não localiza partículas, não produz caixas delimitadoras ou máscaras, não estima tamanho ou concentração e não processa vídeo ao vivo. Também não declara conformidade regulatória nem substitui os procedimentos de inspeção e liberação de lotes. Trata-se de um protótipo acadêmico de apoio à análise, cuja saída deve ser interpretada por uma pessoa e dentro das limitações do conjunto de dados utilizado.
+
+%=====================================================================
+\section{Dados, licença e privacidade}
+\label{sec:dados}
+
+O projeto utiliza o conjunto \textbf{ResiDual}, apresentado por Rosati et al. \cite{rosati2024} no contexto do ICPR 2024. As imagens são arquivos JPEG de resolução original 1600$\times$768 px, organizados em sequências que registram um mesmo frasco em rotação. Os rótulos originais são \textit{Clean}, \textit{Glass}, \textit{Plastic}, \textit{Rubber} e \textit{Sand}. Para o escopo deste trabalho, esses rótulos foram convertidos em duas classes: \textit{Clean} = 0; \textit{Glass}, \textit{Plastic}, \textit{Rubber} e \textit{Sand} = 1 (\textit{Contaminated}). O conjunto é disponibilizado sob a licença CC BY-NC-SA 4.0.
+
+\paragraph{Auditoria do particionamento.} A inspeção dos dados, documentada em \code{agents/AUDITORIA_DATASET.md}, identificou frames quase idênticos pertencentes a sequências distintas. Por esse motivo, separar os dados apenas pelo diretório original não assegurava independência entre treino e teste. No particionamento utilizado nas primeiras avaliações, 41 das 112 sequências de teste apresentavam vizinhos quase idênticos nos conjuntos de treino ou validação. Essa sobreposição poderia levar a uma estimativa excessivamente otimista do desempenho.
+
+Para reduzir esse problema, foi criado um conjunto deduplicado por meio de \code{scripts/build_dedup_dataset.py}. As 730 sequências analisadas foram agrupadas em 493 grupos visuais, considerando a similaridade RMS inferior a 2 em imagens reduzidas. A separação foi realizada por grupo, com proporções de 70\%/15\%/15\% e \textit{seed} 42, resultando em 344 grupos para treino, 73 para validação e 76 para teste. O retreinamento e a avaliação final nesse novo particionamento permanecem como etapas pendentes (\autoref{sec:limitacoes}).
+
+\paragraph{Amostras de demonstração.} Para permitir a execução da aplicação sem exigir o cadastro necessário para obter o conjunto completo, o repositório inclui oito frames de quatro sequências do conjunto de teste deduplicado: \code{Clean_002}, \code{Clean_065}, \code{Glass_023} e \code{Plastic_005}. Os arquivos totalizam aproximadamente 2,7 MB e são redistribuídos para uso não comercial, com atribuição, conforme os termos da licença.
+
+\paragraph{Privacidade.} As imagens disponibilizadas no projeto não contêm pessoas nem dados pessoais identificáveis. A única operação que envia conteúdo para um serviço externo é a chamada à VLM, descrita na \autoref{sec:vlm}. Esse envio não ocorre automaticamente: o recurso permanece desativado por padrão, depende de uma ação explícita do usuário e transmite somente um frame da sequência selecionada. Como a chamada utiliza um serviço externo, o protótipo não deve ser empregado para transmitir imagens confidenciais ou dados que não estejam autorizados para esse processamento.
+
+%=====================================================================
+\section{Arquitetura da solução}
+\label{sec:arquitetura}
+
+A arquitetura foi organizada em sete etapas, desde a aquisição das imagens até a apresentação dos resultados. A \autoref{tab:arquitetura} relaciona cada etapa aos módulos responsáveis por sua execução no repositório.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Etapa & Módulo & Responsabilidade no PharmaInspect \\
+\midrule
+1. Aquisição & \code{app.py} & Seleção de uma amostra de demonstração ou envio de um ou mais frames; aplicação do limite de frames configurado. \\
+2. Preparação & \code{yolo/inference.py}, \code{yolo/dataset.py} & Validação da decodificação, conversão para RGB, redimensionamento com preservação da proporção e aplicação de \textit{letterbox} em 1280$\times$1280. \\
+3. Análise visual & \code{yolo/inference.py}, \code{evaluation.py} & Execução do YOLO11n-cls em cada frame, agregação dos escores por sequência e aplicação do limiar de classificação. \\
+4. Representação & \code{visualization.py}, \code{yolo/explain.py} & Comparação entre imagem original e entrada do modelo, mapa de ativação colorido e sobreposto e gráficos dos escores por frame. \\
+5. Interação & \code{app.py} & Ajuste do limiar, da estratégia de agregação, do número máximo de frames, da visualização, do dispositivo e da ativação da VLM. \\
+6. Avaliação & \code{scripts/evaluate_yolo.py}, \code{scripts/run_demo.py} & Cálculo de acurácia, precisão, recall, F1, matriz de confusão, intervalos de confiança de 95\%, latência média, p95 e FPS. \\
+7. Apoio multimodal & \code{vlm/} & Envio sob demanda de um frame à VLM, aplicação de instruções restritivas e apresentação de um relatório textual separado da decisão do classificador. \\
+\bottomrule
+\end{tabularx}
+\caption{Etapas da arquitetura e módulos correspondentes.}
+\label{tab:arquitetura}
+\end{table}
+
+Em uma execução, os frames são preparados individualmente e encaminhados ao classificador. Os escores retornados são reunidos por uma estratégia de agregação; em seguida, o valor agregado é comparado ao limiar definido na interface. A aplicação apresenta a classe resultante e as informações de apoio. A VLM pode ser chamada em uma etapa independente, depois da classificação, para produzir o relatório em linguagem natural.
+
+
+
+O processamento começa com a conversão dos frames da sequência para o formato RGB e seu redimensionamento por letterbox para $1280 \times 1280$ pixels. Em seguida, cada frame é submetido individualmente ao YOLO11n-cls, que produz um vetor de probabilidades $\mathbf{p}_i$ para as classes \textit{Clean} e \textit{Contaminated}. Essas predições são combinadas por uma estratégia de agregação, gerando uma estimativa para a sequência, sobre a qual é aplicado o limiar $\tau$ para determinar a classificação final. O resultado é apresentado na interface, que também permite solicitar, opcionalmente, um relatório auxiliar gerado por um modelo de visão e linguagem (VLM).
+
+%=====================================================================
+\section{Pré-processamento das imagens}
+\label{sec:preprocessamento}
+
+O pré-processamento é realizado pelas funções \code{letterbox_preview} e \code{predict_probs}, implementadas em \code{src/pharma_inspect/yolo/inference.py}. O procedimento converte as imagens para o formato esperado pelo modelo e preserva a região completa do frasco durante o ajuste de resolução.
+
+\begin{enumerate}
+\item \textbf{Decodificação, validação e conversão de cor.} Cada arquivo é aberto com Pillow e convertido para RGB por meio de \code{Image.open(f).convert("RGB")}. Arquivos que não podem ser decodificados são rejeitados com uma mensagem específica. Imagens em escala de cinza, RGBA ou em formato de paleta são convertidas para três canais, como esperado pelo modelo.
+
+\item \textbf{Redimensionamento com preservação da proporção.} Considerando a resolução original $W\times H=1600\times768$ e o tamanho de entrada $S=1280$, o fator de escala é definido pelo menor quociente entre o tamanho de destino e as dimensões originais:
+\begin{equation}
+ s = \min\!\left(\frac{S}{W},\frac{S}{H}\right)
+   = \min\!\left(\frac{1280}{1600},\frac{1280}{768}\right)
+   = 0{,}8.
+ \label{eq:escala}
+\end{equation}
+Com interpolação bilinear, a imagem passa a medir $W'\times H'=1280\times614$ pixels. A utilização do menor fator mantém a proporção original e evita cortar partes do frasco ou distorcer sua geometria. Essa escolha também preserva uma resolução maior do que alternativas de entrada com 512 pixels, aspecto relevante diante da presença de partículas pequenas.
+
+\item \textbf{Preenchimento por \textit{letterbox}.} A imagem redimensionada é posicionada no centro de um canvas quadrado de 1280$\times$1280 pixels, preenchido com a cor cinza $(114,114,114)$. Os deslocamentos são calculados por:
+\begin{equation}
+ o_x = \left\lfloor\frac{S-W'}{2}\right\rfloor = 0,
+ \qquad
+ o_y = \left\lfloor\frac{S-H'}{2}\right\rfloor = 333.
+ \label{eq:offset}
+\end{equation}
+O preenchimento evita a remoção das laterais da imagem. Essa precaução é importante porque o pré-processamento padrão de classificação do Ultralytics combina redimensionamento e \textit{CenterCrop}; aplicado diretamente a uma imagem de 1600$\times$768, esse procedimento poderia eliminar as extremidades do frasco, incluindo regiões próximas ao gargalo e à base. Ao receber um canvas já quadrado no tamanho esperado, a etapa posterior de redimensionamento e recorte não altera a área útil.
+
+\item \textbf{Normalização.} O pré-processador do Ultralytics converte o canvas em um tensor no formato CHW e escala as intensidades de $[0,255]$ para $[0,1]$, seguindo a normalização utilizada pelo modelo.
+\end{enumerate}
+
+\paragraph{Parâmetros e ressalva de treinamento.} O tamanho $S$ é obtido de \code{model.imgsz}, configurado como 1280. A cor de preenchimento acompanha o padrão utilizado pelo Ultralytics, reduzindo a introdução de um sinal artificial na borda da imagem. Há, contudo, uma diferença entre o treinamento do \textit{checkpoint} atual e a inferência: o treinamento utilizou o pré-processamento padrão, com \textit{CenterCrop}, enquanto a aplicação utiliza \textit{letterbox}. Essa divergência está registrada em \code{agents/VALIDAÇÃO.md} e deverá ser eliminada no retreinamento.
+
+%=====================================================================
+\section{Método de visão computacional}
+\label{sec:metodo}
+
+\paragraph{Modelo de classificação.} O núcleo da análise é o YOLO11n-cls, variante compacta de classificação da família YOLO11, disponibilizada pela Ultralytics \cite{ultralytics}. O modelo foi ajustado por \textit{fine-tuning} a partir de pesos pré-treinados no ImageNet para distinguir as classes \textit{Clean} e \textit{Contaminated}. A variante nano foi escolhida para manter o custo computacional compatível com a execução em CPU na interface. O modelo possui aproximadamente 1,5 milhão de parâmetros; neste problema, a resolução de entrada também é relevante, pois as partículas de interesse podem ocupar poucos pixels.
+
+\paragraph{Predição por frame.} Para cada frame $i$, o classificador retorna dois escores softmax:
+\[
+\mathbf{p}_i = (p_i^{\text{Clean}},p_i^{\text{Cont}}),
+\qquad
+p_i^{\text{Clean}}+p_i^{\text{Cont}}=1.
+\]
+Esses valores expressam a resposta relativa do modelo para as duas classes. Como não foi realizada uma etapa de calibração, eles são tratados como escores de confiança do classificador, e não como probabilidades calibradas de ocorrência de contaminação.
+
+\paragraph{Agregação por sequência.} Como os frames pertencem ao mesmo frasco, a decisão final é calculada sobre a sequência. A interface permite escolher uma das quatro estratégias implementadas:
+\begin{align}
+\bar{p}^{\text{Cont}}_{\text{mean}} &= \frac{1}{N}\sum_{i=1}^{N}p_i^{\text{Cont}}, &
+\bar{p}^{\text{Cont}}_{\text{max}} &= \max_i p_i^{\text{Cont}}, \label{eq:agg}\\
+\bar{p}^{\text{Cont}}_{\text{median}} &= \operatorname{mediana}_i\,p_i^{\text{Cont}}, &
+\bar{p}^{\text{Cont}}_{\text{vote}} &= \frac{1}{N}\sum_{i=1}^{N}\mathbb{1}\!\left[p_i^{\text{Cont}}\geq0{,}5\right]. \notag
+\end{align}
+A sequência é classificada como \textit{Contaminated} quando o escore agregado atende a $\bar{p}^{\text{Cont}}\geq\tau$, sendo $\tau$ o limiar ajustável na interface (0,5 por padrão). A estratégia \texttt{max} tende a favorecer o recall da classe contaminada, pois basta um frame com escore elevado para aumentar o valor da sequência. Já \texttt{mean} e \texttt{median} reduzem a influência de respostas isoladas, que podem decorrer de reflexos ou variações pontuais de iluminação. A escolha entre essas estratégias deve ser orientada por resultados de validação, e não apenas por exemplos individuais.
+
+\paragraph{Treinamento.} O \textit{checkpoint} disponível foi treinado em GPU externa por meio de \code{scripts/train_yolo.py}, durante 50 épocas, com \textit{batch size} 8, otimizador AdamW, taxa de aprendizado inicial aproximada de $1{,}7\times10^{-3}$ e \textit{seed} 42. Os metadados do arquivo indicam \code{imgsz} 512, embora a avaliação exploratória em 1280 tenha apresentado resultados melhores. Essa diferença, somada à divergência entre \textit{CenterCrop} no treino e \textit{letterbox} na inferência, impede tratar o modelo atual como uma versão final. O \textit{checkpoint} usado nesta entrega está em \code{artifacts/yolo/yolo11n-cls.pt} (3,2 MB), permitindo executar a aplicação sem repetir o treinamento.
+
+%=====================================================================
+\section{Representação gráfica e conteúdos de Computação Gráfica}
+\label{sec:cg}
+
+A interface reúne seis operações relacionadas aos conteúdos de Computação Gráfica previstos no enunciado. Elas não se limitam à apresentação dos resultados: também tornam visíveis as transformações aplicadas às imagens e permitem observar quais regiões influenciam as representações internas do classificador.
+
+\begin{enumerate}
+\item \textbf{Redimensionamento e preservação da proporção.} O ajuste da imagem é descrito pela \autoref{eq:escala} e pelo deslocamento apresentado na \autoref{eq:offset}. Na comparação lado a lado, a proporção do conteúdo também é mantida: as imagens são exibidas com a mesma altura, e a largura é ajustada pelo mesmo fator de escala.
+
+\item \textbf{Mapeamento entre coordenadas do modelo e da imagem.} O mapa de ativação é obtido a partir da grade do último bloco do \textit{backbone}, que, para a entrada 1280, possui resolução de 40$\times$40 e \textit{stride} 32. Um ponto $(u,v)$ nessa grade corresponde a $(x_c,y_c)=(32u,32v)$ no canvas. Para retornar às coordenadas da imagem original, são considerados o fator de escala e os deslocamentos do \textit{letterbox}:
+\begin{equation}
+ x=\frac{x_c-o_x}{s},\qquad y=\frac{y_c-o_y}{s}.
+ \label{eq:map}
+\end{equation}
+Na implementação, são recortadas as linhas e colunas da grade que correspondem à região útil do canvas (linhas $\operatorname{round}(333/32)=10$ a $\operatorname{round}(947/32)=30$). Esse recorte é então redimensionado, por interpolação bilinear, para 1600$\times$768 pixels. Por fim, a interface ajusta a imagem à largura disponível na coluna.
+
+\item \textbf{Seleção da região de interesse.} O recorte descrito acima remove as faixas de preenchimento do \textit{letterbox}, que não contêm informação visual do frasco. Assim, o mapa é apresentado sobre a área correspondente à imagem original.
+
+\item \textbf{Mapeamento de valores em cores.} A ativação média absoluta $a\in[0,1]$ é convertida em valores RGB por uma aproximação da paleta \textit{jet}:
+\begin{equation}
+\begin{aligned}
+R &= \operatorname{clip}(1{,}5-|4a-3|),\\
+G &= \operatorname{clip}(1{,}5-|4a-2|),\\
+B &= \operatorname{clip}(1{,}5-|4a-1|),
+\end{aligned}
+\label{eq:jet}
+\end{equation}
+onde $\operatorname{clip}$ limita cada componente ao intervalo $[0,1]$. Na escala exibida pela aplicação, tons azuis representam valores menores de ativação e tons vermelhos representam valores maiores.
+
+\item \textbf{Composição por camadas e transparência.} O mapa colorido é sobreposto à imagem original por meio de mistura alfa:
+\[
+C=(1-\alpha)C_{\text{img}}+\alpha C_{\text{mapa}},
+\]
+com $\alpha=0{,}45$, implementada por \code{Image.blend}. A transparência permite observar simultaneamente a imagem de origem e a distribuição espacial das ativações.
+
+\item \textbf{Visualização comparativa.} A imagem original e a entrada efetivamente encaminhada ao classificador são exibidas lado a lado. As faixas de título identificam cada representação e tornam perceptível o preenchimento aplicado pelo \textit{letterbox}, como apresentado na \autoref{fig:comparacao}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{glass.png}
+\caption{Comparação produzida pela aplicação para a sequência \code{Glass_023}. À esquerda, o frame original, com resolução de 1600$\times$768 pixels; à direita, a entrada preparada para o YOLO, com resolução de 1280$\times$1280 pixels e faixas cinzas de preenchimento na parte superior e inferior.}
+\label{fig:comparacao}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}
+  \includegraphics[width=\linewidth]{glassheatmap1.png}
+  \caption{\code{Glass_023}: contaminado, classificado corretamente.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}
+  \includegraphics[width=\linewidth]{glassheatmap2.png}
+  \caption{\code{Clean_065}: frasco limpo, classificado incorretamente.}
+\end{subfigure}
+\caption{Mapas de ativação sobrepostos ao primeiro frame de cada sequência ($\alpha=0{,}45$). As regiões destacadas indicam áreas de maior ativação na representação interna utilizada pela visualização. O procedimento implementado não corresponde ao Grad-CAM proposto por Selvaraju et al. \cite{selvaraju2017}, pois não utiliza gradientes em relação à classe prevista. Portanto, o mapa não deve ser interpretado como localização de partículas, explicação causal da decisão ou anotação de contaminantes.}
+\label{fig:ativacao}
+\end{figure}
+
+Além das imagens, a interface apresenta a classe prevista, os escores associados a cada classe, uma barra de confiança, um gráfico com o escore de \textit{Contaminated} por frame, uma tabela com os resultados individuais e a matriz de confusão do conjunto de teste. Essa combinação permite examinar a decisão agregada sem perder de vista a variação entre os frames que compõem a sequência.
+
+%=====================================================================
+\section{Interface e tratamento de falhas}
+\label{sec:interface}
+
+A interface foi desenvolvida com Streamlit e pode ser iniciada por meio do comando \code{streamlit run app.py}. A barra lateral concentra os parâmetros de análise, enquanto a área principal apresenta as amostras disponíveis, os arquivos enviados e os resultados. Os controles permitem alterar o comportamento do \textit{pipeline} sem modificar o código-fonte.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Parâmetro & Padrão & Efeito \\
+\midrule
+Limiar $\tau$ & 0,50 & Escore mínimo de \textit{Contaminated} necessário para atribuir a classe positiva. \\
+Agregação & \texttt{mean} & Estratégia de combinação dos escores: \texttt{mean}, \texttt{median}, \texttt{max} ou \texttt{vote} (\autoref{eq:agg}). \\
+Máximo de frames & Todos & Limita a quantidade de frames analisados em cada sequência. \\
+Mapa de ativação & Desligado & Calcula e apresenta o mapa sobreposto à imagem original (\autoref{sec:cg}). \\
+Dispositivo & \texttt{cpu} & Define a execução em CPU ou em GPU CUDA, quando disponível. \\
+Habilitar VLM & Desligado & Disponibiliza a geração do relatório auxiliar e o botão para solicitar a análise. \\
+Enviar resultado do YOLO & Ligado & Encaminha ao VLM a classe e os escores do classificador como hipótese a ser examinada. \\
+\bottomrule
+\end{tabularx}
+\caption{Parâmetros ajustáveis na interface. Os valores padrão são definidos em \code{configs/default.yaml}.}
+\label{tab:parametros}
+\end{table}
+
+O tratamento de falhas foi planejado para impedir que um problema isolado interrompa desnecessariamente toda a análise. A \autoref{tab:falhas} resume os comportamentos implementados.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Situação & Comportamento \\
+\midrule
+Nenhuma imagem selecionada & Exibe uma mensagem informativa e não inicia a análise. \\
+Arquivo inválido ou corrompido & Registra o erro para o arquivo afetado e continua com os demais; se nenhum arquivo for válido, interrompe a execução com uma mensagem. \\
+Formato incompatível & O seletor aceita apenas PNG, JPG, JPEG, BMP, TIF e TIFF. \\
+\textit{Checkpoint} ausente & Exibe uma mensagem com instruções para obter o arquivo necessário. \\
+Falha na inferência & Captura a exceção e informa o erro sem encerrar a aplicação. \\
+Mapa de ativação indisponível & Apresenta um aviso na área correspondente; a classificação continua disponível. \\
+Relatório de teste ausente & Informa que as métricas não estão disponíveis no painel. \\
+VLM sem chave, com limite de requisições, \textit{timeout} ou resposta vazia & Exibe o erro na seção da VLM, sem nova tentativa automática; o resultado do YOLO permanece disponível. \\
+\bottomrule
+\end{tabularx}
+\caption{Tratamento de falhas implementado na aplicação. Como a entrada é feita por arquivos, o tratamento de câmera não se aplica. Da mesma forma, a ausência de detecções não é uma condição pertinente à tarefa de classificação: toda sequência válida recebe uma classe.}
+\label{tab:falhas}
+\end{table}
+
+%=====================================================================
+\section{Integração multimodal: geração de relatórios com VLM}
+\label{sec:vlm}
+
+A integração de um modelo de visão e linguagem (\textit{Vision-Language Model} - VLM) amplia a forma como os resultados do PharmaInspect podem ser apresentados ao usuário. Enquanto o YOLO11n-cls produz escores numéricos e uma classificação predefinida, uma VLM recebe conteúdo visual associado a instruções em linguagem natural e gera uma resposta textual. Essa capacidade permite transformar observações visuais e informações do classificador em um relatório organizado, mais fácil de consultar durante a revisão de uma amostra. Trabalhos recentes sobre modelos multimodais descrevem justamente essa articulação entre codificação visual, processamento de linguagem e geração de respostas condicionadas por diferentes modalidades \cite{caffagni2024}.
+
+\vspace{0.3cm}
+
+No PharmaInspect, a VLM foi incorporada como uma camada auxiliar de comunicação e interpretação, não como um segundo classificador responsável pela decisão. Sua finalidade é descrever o que pode ser observado no frame enviado, registrar possíveis irregularidades, apontar limitações da imagem e indicar aspectos que merecem conferência humana. O relatório complementa os resultados do YOLO, mas não altera a classe calculada pelo \textit{pipeline}.
+
+\paragraph{Modelo e serviço de acesso.} Foi utilizada a \textbf{NVIDIA Nemotron 3.5 Super VL}, modelo multimodal desenvolvido pela NVIDIA, capaz de receber imagens e texto e produzir respostas textuais \cite{nemotron2026}. A integração utiliza o identificador \code{nvidia/nemotron-3.5-super-vl:free}, disponibilizado por meio da API do OpenRouter. Como a API é compatível com o formato utilizado pelo SDK \code{openai}, o cliente é configurado com o endereço-base \code{https://openrouter.ai/api/v1} \cite{openrouter2026}. A chave de acesso é obtida da variável de ambiente \code{OPENROUTER_API_KEY} e não é armazenada no repositório.
+
+\paragraph{Conteúdo encaminhado.} Para esta versão, somente o primeiro frame da sequência é enviado à VLM. A imagem é transmitida em PNG, sem perdas e sem redimensionamento, preservando sua resolução original de 1600$\times$768 pixels. Essa escolha evita introduzir artefatos de compressão ou alterações geométricas adicionais na imagem examinada. Quando a opção \qq{Enviar resultado do YOLO} está habilitada, a requisição também inclui, após a imagem, a classe prevista, os escores, o limiar utilizado, a estratégia de agregação e o escore do frame encaminhado.
+
+É importante delimitar o alcance dessa entrada: embora a classificação do YOLO considere os frames selecionados da sequência, o relatório da VLM é elaborado a partir de uma única imagem. Portanto, suas observações dizem respeito ao frame enviado e não devem ser interpretadas como uma descrição integral do frasco ao longo de toda a rotação.
+
+\paragraph{Estrutura do relatório e instruções.} As instruções utilizadas estão definidas em uma pasta de prompts para a VLM dentro do projeto. O \textit{prompt} de sistema orienta a VLM a restringir suas afirmações ao conteúdo visual disponível e a organizar a resposta em cinco aspectos: (i) resumo visual do frame; (ii) irregularidades que possam ser observadas; (iii) limitações relacionadas à iluminação, aos reflexos e à nitidez; (iv) pontos que devem ser conferidos por um avaliador; e (v) incertezas da própria análise. Também proíbe a invenção de partículas, a atribuição de um material sem evidência visual, a indicação de localização ou tamanho não observáveis e qualquer declaração de conformidade do produto.
+
+A mensagem enviada pelo usuário informa que a imagem corresponde ao primeiro frame de uma sequência com $N$ imagens e delimita a análise àquela imagem. Quando o contexto do YOLO é incluído, o resultado do classificador é apresentado como uma hipótese, e não como um fato que a VLM deva confirmar. O modelo descreve primeiro o conteúdo visual e, em seguida, registra se sua leitura é \qq{compatível}, \qq{incompatível} ou \qq{inconclusiva} em relação à classificação fornecida. As instruções permitem explicitamente que a VLM discorde do YOLO.
+
+\paragraph{Separação entre classificação e relatório.} A decisão quantitativa permanece sob responsabilidade exclusiva do classificador YOLO e de sua etapa de agregação. Essa separação reduz o risco de que a resposta textual seja confundida com uma segunda medição ou com uma confirmação independente. Também evita apresentar a linguagem gerada como evidência de que uma partícula está efetivamente presente. Na interface, as informações são exibidas em blocos distintos: \qq{A. Resultado do classificador YOLO}, cujos valores são recuperados diretamente do \textit{pipeline}, e \qq{B. Análise visual auxiliar}, que contém o texto produzido pela VLM e é acompanhado de um aviso sobre seu caráter interpretativo.
+
+Essa distinção é especialmente importante porque modelos multimodais podem produzir descrições plausíveis que não encontram correspondência na imagem. A literatura denomina esse tipo de falha \textit{alucinação visual} e documenta sua ocorrência em modelos de linguagem multimodais \cite{huang2024}. No contexto deste projeto, uma descrição textual não é suficiente para comprovar a existência de um contaminante. Por isso, a VLM é instruída a explicitar incertezas, evitar inferências sobre materiais e recomendar revisão humana sempre que a imagem não oferecer elementos conclusivos.
+
+\paragraph{Execução sob demanda.} A chamada à API ocorre somente quando o usuário aciona o botão correspondente. O resultado é armazenado em \code{st.session_state}, indexado por um \textit{hash} da imagem, do modelo e do contexto enviado. Dessa forma, mudanças de interface que não alterem esses elementos não provocam novas chamadas desnecessárias ao serviço.
+
+\paragraph{Protocolo de validação.} Os testes automatizados da integração, presentes em \code{tests/test_vlm.py}, utilizam um SDK simulado. Eles verificam o contrato de chamada, o conteúdo dos \textit{prompts}, a separação entre relatório e decisão e o tratamento de falhas, mas não avaliam a qualidade semântica das respostas geradas. Essa avaliação ainda está pendente. Para a próxima versão, está previsto testar as quatro sequências de demonstração e outros casos do conjunto de teste, gerando relatórios com e sem o contexto do YOLO. Cada resposta deverá ser classificada como \textbf{correta}, \textbf{incompleta}, \textbf{incorreta} ou \textbf{alucinada} (quando mencionar partícula, objeto ou característica ausente na imagem). A latência também será registrada. Entre os erros a observar estão a interpretação de reflexos no gargalo ou no fundo do frasco como partículas e a concordância indevida com a classificação do YOLO quando esse resultado for fornecido como contexto.
+
+%=====================================================================
+\section{Avaliação}
+\label{sec:avaliacao}
+
+\paragraph{Métricas.} A avaliação considera a qualidade das classificações e o custo computacional da inferência. Para a qualidade, são calculadas acurácia, precisão, recall e F1 por classe, além da matriz de confusão. As métricas são apresentadas tanto por sequência, que corresponde à decisão efetivamente exibida pela aplicação, quanto por frame, que permite examinar o comportamento do classificador em cada imagem. Os intervalos de confiança são de 95\%: utiliza-se o método de Wilson para proporções por sequência e \textit{bootstrap} por sequência para as métricas por frame. O desempenho computacional é descrito pela latência média, pelo percentil 95 (p95) da latência por frame e pela taxa de processamento em FPS, em CPU.
+
+\paragraph{Avaliação no particionamento antigo.} A \autoref{tab:teste} reúne os resultados registrados em \code{artifacts/yolo_reports/} para o particionamento inicial, que posteriormente foi identificado como sujeito a sobreposição visual entre os conjuntos.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l c c c c c@{}}
+\toprule
+Entrada & Acurácia seq. & Recall \textit{Clean} & Matriz seq. & Acurácia frame & Latência / FPS \\
+\midrule
+1280 & 100\% [96,7; 100] & 100\% [86,2; 100] & [[24,0],[0,88]] & 98,5\% & 160,7 ms / 6,2 \\
+512  & 92,0\% & 62,5\% & [[15,9],[0,88]] & 90,3\% & 271,7 ms / 3,7 \\
+\bottomrule
+\end{tabular}
+\caption{Resultados no particionamento antigo: 112 sequências (24 \textit{Clean} e 88 \textit{Contaminated}), totalizando 1.344 frames. Agregação \texttt{mean}, limiar $\tau=0{,}5$ e execução em CPU. Os valores entre colchetes representam intervalos de confiança de 95\% pelo método de Wilson. A matriz segue a ordem $[[\text{VN},\text{FP}],[\text{FN},\text{VP}]]$.}
+\label{tab:teste}
+\end{table}
+
+Esses resultados não constituem uma medida confiável de generalização, pois 41 das 112 sequências de teste possuíam frames quase idênticos nos conjuntos de treino ou validação. A sobreposição pode facilitar a classificação de exemplos visualmente semelhantes aos já vistos pelo modelo; por isso, os valores apresentados devem ser entendidos como uma estimativa otimista do desempenho no particionamento antigo, e não como evidência de que o sistema generaliza para novas amostras independentes.
+
+Ainda assim, a comparação entre as entradas de 1280 e 512 pixels, realizada com o mesmo \textit{checkpoint}, oferece uma indicação sobre a influência da resolução nesse conjunto. Com entrada de 512 pixels, nove das 24 sequências limpas foram classificadas incorretamente como contaminadas, enquanto a entrada de 1280 pixels não apresentou esse erro no particionamento avaliado. O resultado sugere que a redução de resolução prejudica a distinção entre as classes nas condições testadas, embora não permita, por si só, concluir qual será o desempenho em um teste independente.
+
+\paragraph{Amostras de demonstração.} O script \code{scripts/run_demo.py} executa o \textit{pipeline} nas quatro sequências disponibilizadas no repositório. Os resultados estão resumidos na \autoref{tab:demo}. Embora as amostras tenham sido retiradas do teste deduplicado, o \textit{checkpoint} utilizado foi treinado com o particionamento antigo. Assim, essa execução demonstra o funcionamento da aplicação, mas não representa uma avaliação independente do modelo.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Sequência & Esperado & Previsto & $\bar{p}^{\text{Cont}}$ (\texttt{mean}) & Frames $\geq0{,}5$ \\
+\midrule
+\code{Clean_002}   & Clean        & Clean        & 0,427 & 2/8 \\
+\code{Clean_065}   & Clean        & Contaminated & 0,544 & 4/8 \\
+\code{Glass_023}   & Contaminated & Contaminated & 1,000 & 8/8 \\
+\code{Plastic_005} & Contaminated & Contaminated & 1,000 & 8/8 \\
+\bottomrule
+\end{tabular}
+\caption{Resultados nas quatro amostras de demonstração, com oito frames por sequência, limiar $\tau=0{,}5$ e execução em CPU Intel i7-1355U. Três das quatro sequências foram classificadas corretamente. A latência média foi de 200,6 ms por frame, com p95 de 213,5 ms e taxa média de 5,0 FPS.}
+\label{tab:demo}
+\end{table}
+
+\paragraph{Análise dos erros.} Nas duas sequências contaminadas, o classificador atribuiu escores próximos de 1,0 à classe positiva em todos os frames. Nas sequências limpas, os valores ficaram mais próximos do limiar: em \code{Clean_002}, variaram entre 0,33 e 0,53; em \code{Clean_065}, entre 0,47 e 0,78. A média de 0,544 levou a segunda sequência a ser classificada como contaminada, embora seu rótulo de referência seja \textit{Clean}.
+
+O mapa de ativação de \code{Clean_065} (\autoref{fig:ativacao}b) apresenta maior intensidade em uma região do líquido próxima ao fundo do frasco, sem que haja uma partícula claramente visível nessa área. Esse comportamento é compatível com a hipótese de sensibilidade a reflexos e variações de iluminação, mas o mapa, isoladamente, não permite estabelecer a causa do erro. O desbalanceamento do conjunto, com aproximadamente quatro sequências contaminadas para cada sequência limpa, também deve ser considerado na interpretação dos resultados. Nas amostras observadas, o erro predominante foi o falso positivo em frascos limpos, e não a ausência de identificação de contaminação.
+
+Uma estratégia de agregação diferente, como \texttt{median}, ou um limiar mais alto poderia alterar a classificação de \code{Clean_065}. Entretanto, a escolha desses parâmetros precisa ser feita com base no conjunto de validação. Ajustá-los a partir das amostras de teste produziria uma estimativa enviesada do desempenho e comprometeria a separação entre ajuste e avaliação.
+
+%=====================================================================
+\section{Limitações e próximos passos}
+\label{sec:limitacoes}
+
+Os resultados apresentados demonstram o funcionamento integrado dos módulos, mas ainda não sustentam o uso do PharmaInspect como ferramenta de inspeção operacional. As principais limitações e ações previstas são:
+
+\begin{itemize}
+\item \textbf{Retreinamento e avaliação independente.} O \textit{checkpoint} atual foi treinado com um particionamento que contém sobreposição visual entre treino e teste. O próximo passo é executar o treinamento no conjunto deduplicado por meio de \code{scripts/run_official_pipeline.py}, selecionar o limiar e a estratégia de agregação somente com os dados de validação e realizar a avaliação final uma única vez no conjunto de teste.
+
+\item \textbf{Representatividade da classe limpa.} O conjunto de teste deduplicado contém apenas seis grupos visuais da classe \textit{Clean}. Por isso, o recall dessa classe terá um intervalo de confiança amplo. Além disso, a classificação majoritária já alcança aproximadamente 92,1\% de acurácia nesse particionamento, o que exige cautela ao interpretar a acurácia isoladamente.
+
+\item \textbf{Consistência do pré-processamento.} O treinamento com \textit{CenterCrop} e a inferência com \textit{letterbox} empregam geometrias diferentes. O retreinamento deve utilizar o mesmo procedimento de preparação de imagens adotado pela aplicação.
+
+\item \textbf{Calibração dos escores.} Os valores softmax não foram calibrados. Portanto, não devem ser interpretados como probabilidades confiáveis de contaminação nem comparados entre modelos sem uma avaliação específica.
+
+\item \textbf{Interpretação do mapa de ativação.} A visualização destaca regiões de maior ativação na representação interna do modelo, mas não identifica partículas, não estabelece relações causais e não substitui métodos de explicabilidade avaliados para essa finalidade.
+
+\item \textbf{Validação da VLM.} A NVIDIA Nemotron 3.5 Super VL analisa apenas um frame por chamada e depende de um serviço externo, sujeito a limites de requisição e disponibilidade. A qualidade dos relatórios ainda não foi avaliada pelo protocolo descrito na \autoref{sec:vlm}; por isso, o texto gerado deve permanecer como apoio à revisão humana, sem participar da decisão de classificação.
+
+\item \textbf{Variação de domínio.} Os dados utilizados foram obtidos em condições específicas de captura. Mudanças de câmera, iluminação, recipiente ou composição do líquido podem alterar a distribuição visual e comprometer o desempenho. A aplicação em outros cenários exigiria novos dados e uma avaliação própria.
+\end{itemize}
+
+%=====================================================================
+\section{Reprodução}
+\label{sec:reproducao}
+
+A aplicação foi testada com Python 3.14.4 em ambiente Linux e execução em CPU. As dependências estão fixadas em \code{requirements.txt}. Para reproduzir a instalação e executar a demonstração, são necessários os seguintes comandos:
+
+\begin{lstlisting}[language=bash]
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q                 # 50 testes, sem rede e sem GPU
+python scripts/run_demo.py          # pipeline nas amostras; grava docs/results/
+streamlit run app.py                # inicia a interface
+\end{lstlisting}
+
+Para habilitar o relatório da VLM, é necessário definir a variável de ambiente \code{OPENROUTER_API_KEY} antes de iniciar o Streamlit. Em seguida, deve-se ativar a opção \qq{Habilitar relatório com VLM} na barra lateral e acionar o botão de geração do relatório. As instruções para obter o conjunto completo, preparar os dados e executar o treinamento em GPU estão descritas no \code{README.md}.
+
+%=====================================================================
+\section{Créditos e uso de ferramentas de inteligência artificial}
+\label{sec:creditos}
+
+\begin{itemize}
+\item \textbf{Dados:} conjunto ResiDual, desenvolvido por Rosati et al. \cite{rosati2024}, disponibilizado sob a licença CC BY-NC-SA 4.0.
+\item \textbf{Modelo de classificação e pesos iniciais:} Ultralytics YOLO11n-cls, inicializado com pesos pré-treinados no ImageNet \cite{ultralytics}; a licença aplicável ao software Ultralytics é AGPL-3.0.
+\item \textbf{Modelo de visão e linguagem:} NVIDIA Nemotron 3.5 Super VL, acessado por meio da API do OpenRouter \cite{nemotron2026,openrouter2026}.
+\item \textbf{Bibliotecas:} PyTorch, torchvision, NumPy, Pillow, PyYAML, Streamlit, SDK \code{openai} e pytest.
+\item \textbf{Ferramentas de IA no desenvolvimento:} Claude Code (Anthropic) foi utilizado como assistente de programação, revisão e documentação, incluindo apoio à organização dos módulos, elaboração dos scripts de avaliação e deduplicação, desenvolvimento da interface, criação de testes e preparação do README e deste relatório. O código foi executado e verificado pelo autor por meio da suíte de testes, da interface e do script \code{scripts/run_demo.py}. Os resultados numéricos apresentados foram obtidos dos relatórios JSON gerados pelos scripts do projeto, e não de respostas produzidas pelo assistente.
+\end{itemize}
+
+%=====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{rosati2024}
+G. Rosati, K. Marchesini, L. Lumetti, F. Sartori, B. Balboni, F. Begarani,
+L. Vescovi, F. Bolelli e C. Grana.
+Identifying Impurities in Liquids of Pharmaceutical Vials.
+In: \textit{2024 27th International Conference on Pattern Recognition (ICPR)}.
+2024, p. 269-283.
+DOI: \href{https://doi.org/10.1007/978-3-031-78447-7_18}{10.1007/978-3-031-78447-7\_18}.
+Dataset: \url{https://ditto.ing.unimore.it/residual/}.
+
+\bibitem{ultralytics}
+ULTRALYTICS.
+\textit{Ultralytics YOLO11: documentação oficial}.
+Disponível em: \url{https://docs.ultralytics.com/models/yolo11/}.
+Acesso em: 2 dez. 2026.
+
+\bibitem{caffagni2024}
+D. Caffagni et al.
+The Revolution of Multimodal Large Language Models: A Survey.
+In: \textit{Findings of the Association for Computational Linguistics: ACL 2024}.
+2024, p. 13590-13618.
+DOI: \href{https://doi.org/10.18653/v1/2024.findings-acl.807}{10.18653/v1/2024.findings-acl.807}.
+
+\bibitem{huang2024}
+W. Huang, H. Liu, M. Guo e N. Gong.
+Visual Hallucinations of Multi-modal Large Language Models.
+In: \textit{Findings of the Association for Computational Linguistics: ACL 2024}.
+2024, p. 9614-9631.
+DOI: \href{https://doi.org/10.18653/v1/2024.findings-acl.573}{10.18653/v1/2024.findings-acl.573}.
+
+\bibitem{nemotron2026}
+NVIDIA.
+\textit{NVIDIA Nemotron 3.5 Super VL: Model Card}.
+2026.
+Disponível em: \url{https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/modelcard}.
+Acesso em: 2 dez. 2026.
+
+\bibitem{openrouter2026}
+OPENROUTER.
+\textit{NVIDIA: Nemotron 3.5 Super VL (free) - documentação de acesso à API}.
+2026.
+Disponível em: \url{https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free}.
+Acesso em: 2 dez. 2026.
+
+\bibitem{selvaraju2017}
+R. R. Selvaraju, M. Cogswell, A. Das, R. Vedantam, D. Parikh e D. Batra.
+Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization.
+In: \textit{Proceedings of the IEEE International Conference on Computer Vision (ICCV)}.
+2017, p. 618-626.
+DOI: \href{https://doi.org/10.1109/ICCV.2017.74}{10.1109/ICCV.2017.74}.
+
+\end{thebibliography}
+
+\end{document}

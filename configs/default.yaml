@@ -40,14 +40,22 @@ inference:
 
 evaluation:
   reports_dir: artifacts/yolo_reports
-  report_name: test.json
+  report_name: test_1280.json
+  report_warning: >-
+    Relatório do checkpoint provisório, avaliado no split antigo por diretório,
+    que tem frames quase idênticos entre treino e teste. Os números estão
+    inflados e não medem generalização; o protocolo oficial é o dataset
+    deduplicado (agents/VALIDAÇÃO.md).
 
 app:
   title: PharmaInspect - YOLO11-cls
+  samples_dir: data_samples
 
 vlm:
   enabled: false
-  provider: null
-  model: null
-  api_key_env: PHARMAINSPECT_VLM_API_KEY
-  timeout_s: 30
+  provider: openrouter
+  model: nvidia/nemotron-3.5-super-vl:free
+  api_key_env: OPENROUTER_API_KEY
+  base_url: https://openrouter.ai/api/v1
+  timeout_s: 60
+  share_yolo_result: true

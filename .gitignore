@@ -4,9 +4,21 @@ __pycache__/
 .pytest_cache/
 
 data/
-artifacts/
 reports/
+
+agents/
 
 *.pt
 *.pth
 *.onnx
+
+# Artefatos: só o checkpoint provisório e os relatórios de teste vão para o git,
+# para a aplicação rodar sem treino (ver README, "Checkpoint provisório").
+artifacts/*
+!artifacts/yolo/
+artifacts/yolo/*
+!artifacts/yolo/yolo11n-cls.pt
+!artifacts/yolo_reports/
+artifacts/yolo_reports/*
+!artifacts/yolo_reports/test_1280.json
+!artifacts/yolo_reports/test_512.json

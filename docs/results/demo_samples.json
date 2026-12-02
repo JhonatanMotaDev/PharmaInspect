@@ -1,0 +1,88 @@
+{
+  "warning": "Checkpoint provisório, treinado no split antigo por diretório. Resultado demonstrativo, não é evidência de generalização.",
+  "threshold": 0.5,
+  "aggregation": "mean",
+  "imgsz": 1280,
+  "device": "cpu",
+  "sequences": [
+    {
+      "sequence": "Clean_002",
+      "frames": 8,
+      "expected": "Clean",
+      "predicted": "Clean",
+      "score_contaminated": 0.4273,
+      "frame_scores_contaminated": [
+        0.5137,
+        0.4223,
+        0.5292,
+        0.4525,
+        0.3802,
+        0.4103,
+        0.3755,
+        0.3349
+      ],
+      "correct": true
+    },
+    {
+      "sequence": "Clean_065",
+      "frames": 8,
+      "expected": "Clean",
+      "predicted": "Contaminated",
+      "score_contaminated": 0.544,
+      "frame_scores_contaminated": [
+        0.5774,
+        0.7845,
+        0.4671,
+        0.583,
+        0.4831,
+        0.5036,
+        0.487,
+        0.466
+      ],
+      "correct": false
+    },
+    {
+      "sequence": "Glass_023",
+      "frames": 8,
+      "expected": "Contaminated",
+      "predicted": "Contaminated",
+      "score_contaminated": 1.0,
+      "frame_scores_contaminated": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "correct": true
+    },
+    {
+      "sequence": "Plastic_005",
+      "frames": 8,
+      "expected": "Contaminated",
+      "predicted": "Contaminated",
+      "score_contaminated": 1.0,
+      "frame_scores_contaminated": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "correct": true
+    }
+  ],
+  "correct": 3,
+  "total": 4,
+  "performance": {
+    "latency_ms_mean": 200.5716676562539,
+    "latency_ms_p95": 213.53902124999706,
+    "fps": 4.985749042650588
+  }
+}
