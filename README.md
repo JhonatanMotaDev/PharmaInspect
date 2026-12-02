@@ -266,15 +266,6 @@ tests/                         testes do fluxo
 agents/                        escopo, decisões e auditoria do dataset
 ```
 
-## Documentação
-
-- [Relatório técnico (PDF)](docs/relatorio_tecnico/relatorio.pdf), com fonte em [`relatorio.tex`](docs/relatorio_tecnico/relatorio.tex) (`pdflatex relatorio.tex`, duas vezes)
-- [Escopo do projeto](agents/ESCOPO.md)
-- [Decisões de arquitetura](agents/DECISOES_ARQUITETURA.md)
-- [Auditoria do dataset](agents/AUDITORIA_DATASET.md)
-- [Validação e protocolo oficial](agents/VALIDAÇÃO.md)
-- [Handoff para a equipe de treino](agents/TREINO_HANDOFF.md)
-
 ## Limitações
 
 - O checkpoint versionado é provisório e foi avaliado no dataset vazado; não é evidência de generalização.
