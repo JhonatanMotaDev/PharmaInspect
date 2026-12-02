@@ -15,7 +15,7 @@ python scripts/run_demo.py         # pipeline nas amostras -> docs/results/demo_
 streamlit run app.py               # interface em http://localhost:8501
 ```
 
-Na interface, escolha **Amostra de demonstração** (ou envie seus próprios frames), ajuste limiar, agregação, máximo de frames e mapa de ativação na barra lateral. O relatório técnico completo está em [`docs/relatorio_tecnico/relatorio.pdf`](docs/relatorio_tecnico/relatorio.pdf).
+Na interface, escolha **Amostra de demonstração** (ou envie seus próprios frames), ajuste limiar, agregação, máximo de frames e mapa de ativação na barra lateral. O relatório técnico completo está em [`docs/relatorio_tecnico/relatorio.pdf`](relatorio_tecnico/relatorio.tex).
 
 > **Checkpoint provisório.** O peso versionado foi treinado no split antigo, que tem frames quase idênticos entre treino e teste. Ele serve para demonstrar a aplicação; suas métricas de teste estão infladas e não medem generalização. O retreino no dataset deduplicado é o próximo passo (seção *Treino e avaliação em GPU externa*).
 
