@@ -17,6 +17,8 @@ streamlit run app.py               # interface em http://localhost:8501
 
 Na interface, escolha **Amostra de demonstração** (ou envie seus próprios frames), ajuste limiar, agregação, máximo de frames e mapa de ativação na barra lateral. O relatório técnico completo está em [`relatorio-tecnico/relatorio.tex`](relatorio-tecnico/relatorio.tex).
 
+O relatório final da atividade em formato PDF: [`relatorio-tecnico/relatorio-tecnico-pharma_inspect.pdf`](relatorio-tecnico/relatorio-tecnico-pharma_inspect.pdf).
+
 > **Checkpoint provisório.** O peso versionado foi treinado no split antigo, que tem frames quase idênticos entre treino e teste. Ele serve para demonstrar a aplicação; suas métricas de teste estão infladas e não medem generalização. O retreino no dataset deduplicado é o próximo passo (seção *Treino e avaliação em GPU externa*).
 
 ## O que o projeto faz
