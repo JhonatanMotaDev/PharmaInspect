@@ -1,3 +1,5 @@
+<img width="2700" height="600" alt="banner" src="https://github.com/user-attachments/assets/35a44b7a-5046-48b4-87c3-704dd3a3256a" />
+
 # PharmaInspect
 
 Protótipo acadêmico de inspeção visual de frascos farmacêuticos. O sistema classifica cada imagem como `Clean` ou `Contaminated` com **YOLO11-cls**, agrega os frames de uma sequência em uma decisão por frasco e apresenta o resultado em uma interface Streamlit.
