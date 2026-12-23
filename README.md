@@ -21,8 +21,6 @@ Na interface, escolha **Amostra de demonstração** (ou envie seus próprios fra
 
 O relatório final da atividade em formato PDF: [`relatorio-tecnico/relatorio-tecnico-pharma_inspect.pdf`](relatorio-tecnico/relatorio-tecnico-pharma_inspect.pdf).
 
-> **Checkpoint provisório.** O peso versionado foi treinado no split antigo, que tem frames quase idênticos entre treino e teste. Ele serve para demonstrar a aplicação; suas métricas de teste estão infladas e não medem generalização. O retreino no dataset deduplicado é o próximo passo (seção *Treino e avaliação em GPU externa*).
-
 ## O que o projeto faz
 
 - Classifica frames em alta resolução (1280×1280) com `YOLO11n-cls`.
